@@ -76,7 +76,7 @@ final class Engine {
         GeneratedAudio audio;
         if (reference != null) {
             GenerationConfig options = new GenerationConfig();
-            options.setNumSteps(4);
+            options.setNumSteps(12);
             options.setReferenceAudio(reference.samples);
             options.setReferenceSampleRate(reference.rate);
             audio = tts.generateWithConfig(script, options);
