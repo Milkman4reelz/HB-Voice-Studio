@@ -33,12 +33,8 @@ public class RenderTest extends Instrumentation {
             Log.i("HBTest","MP3 decoded samples "+decoded.samples.length);
             if(Math.abs(ref.samples.length-decoded.samples.length)>ref.rate/2) throw new IOException("MP3 duration mismatch");
             engine.close();
-            float[] mic=new float[ref.samples.length*2];
-            for(int i=0;i<mic.length;i++)mic[i]=ref.samples[i/2];
-            Reference phone=new Reference(mic,ref.rate*2);
-            Log.i("HBTest","Mic-format reference "+phone.rate);
-            CloneService.runClone(c,phone,"Hello, this is my voice.",1f,0,clone,
-                s->Log.i("HBTest",s),()->false);
+            compareVoices(c,engine);
+            clone=new File(c.getCacheDir(),"result0.wav");
             int count=0;double power=0;
             try(DataInputStream file=new DataInputStream(new BufferedInputStream(new FileInputStream(clone)))){
                 file.skipBytes(44);
@@ -60,7 +56,6 @@ public class RenderTest extends Instrumentation {
             }finally{player.release();}
             Log.i("HBTest","Pocket PCM bytes "+clone.length());
             if(clone.length()<12000) throw new IOException("Short clone");
-            compareVoices(c,engine);
             b.putString("stream","HB_AUDIO_OK");
             finish(Activity.RESULT_OK,b);
         } catch(Throwable t) {
@@ -83,7 +78,8 @@ public class RenderTest extends Instrumentation {
             }
             Reference voice=Reference.read(c,Uri.fromFile(file));
             File result=new File(c.getCacheDir(),"result"+i+".wav");
-            engine.render(c,"The game starts at seven tonight. I will meet you at the ballpark.",0,voice,1f,0,result);
+            Log.i("HBTest","Checking "+names[i]+" at "+voice.rate);
+            CloneService.runClone(c,voice,"The game starts at seven tonight. I will meet you at the ballpark.",1f,0,result,s->{},()->false);
             Reference output=Reference.read(c,Uri.fromFile(result));
             try(VoiceMatch match=new VoiceMatch(c)){
                 ref[i]=match.encode(voice.samples,voice.rate);
