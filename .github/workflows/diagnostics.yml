@@ -1,0 +1,26 @@
+name: Offline voice diagnostics runtime
+on:
+  push:
+    branches: [voice-quality-diagnostics]
+permissions:
+  contents: read
+jobs:
+  prepare:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download verified runtime and full precision model
+        run: |
+          set -euo pipefail
+          base=https://github.com/k2-fsa/sherpa-onnx/releases/download
+          curl -fsSL --retry 3 "$base/v1.12.35/sherpa-onnx-v1.12.35-linux-x64-shared.tar.bz2" -o runtime.tar.bz2
+          echo '34b1066d47a3a9f283af24e555899dfbe5bb62f7749dee8bc023e686dcaee1b7  runtime.tar.bz2' | sha256sum -c -
+          curl -fsSL --retry 3 "$base/tts-models/sherpa-onnx-zipvoice-distill-fp32-zh-en-emilia.tar.bz2" -o full.tar.bz2
+          echo '3b6729d03bf4ba64deeec113048bdbbe55dbc30580b609be76342e0099fd23a8  full.tar.bz2' | sha256sum -c -
+      - uses: actions/upload-artifact@v4
+        with:
+          name: voice-runtime-and-model
+          path: |
+            runtime.tar.bz2
+            full.tar.bz2
+          compression-level: 0
+          retention-days: 1
