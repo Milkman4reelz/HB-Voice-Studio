@@ -20,7 +20,7 @@ public final class CloneService extends Service {
                 Engine e=new Engine();
                 try{
                     File wav=new File(getCacheDir(),args.getString("input"));
-                    Reference r=Reference.read(this,Uri.fromFile(wav));
+                    Reference r=readPreparedReference(wav);
                     wav.delete();
                     File out=new File(getCacheDir(),args.getString("output"));
                     if(r.rate==48000){
@@ -49,6 +49,19 @@ public final class CloneService extends Service {
             });
             return true;
         })).getBinder();
+    }
+    // Read our own canonical PCM WAV without trimming or normalizing twice.
+    private static Reference readPreparedReference(File wav)throws IOException {
+        try(DataInputStream in=new DataInputStream(new BufferedInputStream(new FileInputStream(wav)))){
+            byte[] header=new byte[44];in.readFully(header);
+            java.nio.ByteBuffer h=java.nio.ByteBuffer.wrap(header).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+            int rate=h.getInt(24), bytes=h.getInt(40);
+            if(rate<8000||rate>192000||bytes<0||bytes%2!=0||bytes>rate*20||wav.length()!=44L+bytes)
+                throw new IOException("Invalid prepared reference");
+            float[] samples=new float[bytes/2];
+            for(int i=0;i<samples.length;i++)samples[i]=Short.reverseBytes(in.readShort())/32768f;
+            return new Reference(samples,rate);
+        }
     }
     public void onDestroy(){
         serial.shutdownNow();
