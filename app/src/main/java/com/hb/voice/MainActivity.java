@@ -113,7 +113,7 @@ public class MainActivity extends Activity {
         });
         note=label(cloning,"No sample selected",15,MINT);
         button(cloning,"Record 10 seconds",false,this::record);
-        label(cloning,"Try reading this aloud. “The sun came out just as we reached the ballpark. Can you hear that crowd? This is going to be a great game.”",14,MUTED);
+        label(cloning,"Talk like you’re telling a friend a story. Let your voice rise and fall naturally. Try “You should’ve seen that last pitch! I thought we were done, and then he hit it over the fence.”",14,MUTED);
         button(cloning,"Preview sample",false,this::preview);
         button(cloning,"Test my clone",true,()->{if(!busy){voices.setSelection(names.length-1);renderLine("The game starts at seven tonight. I will meet you at the ballpark.",true);}});
         cancel=button(cloning,"Cancel generation",false,()->{cancelClone=true;cancel.setEnabled(false);});
@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(8),dp(3),0);b.setLayoutParams(lp);
         }
         button(root,"Android device voices",false,()->startActivity(new Intent(this,DeviceActivity.class)));
-        label(root,"HB Voice Studio  1.5   •   Drafts stay on this device",12,MUTED);
+        label(root,"HB Voice Studio  1.6   •   Drafts stay on this device",12,MUTED);
         lock(false);
     }
 

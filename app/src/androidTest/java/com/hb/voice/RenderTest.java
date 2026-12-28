@@ -81,6 +81,12 @@ public class RenderTest extends Instrumentation {
             Log.i("HBTest","Checking "+names[i]+" at "+voice.rate);
             CloneService.runClone(c,voice,"The game starts at seven tonight. I will meet you at the ballpark.",1f,0,result,s->{},()->false);
             Reference output=Reference.read(c,Uri.fromFile(result));
+            int quiet=0,longest=0;
+            for(int k=output.rate/5;k<output.samples.length-output.rate/5;k++){
+                quiet=Math.abs(output.samples[k])<0.015f?quiet+1:0;
+                longest=Math.max(longest,quiet);
+            }
+            Log.i("HBTest",names[i]+" internal quiet ms="+(longest*1000L/output.rate)+" duration ms="+(output.samples.length*1000L/output.rate));
             try(VoiceMatch match=new VoiceMatch(c)){
                 ref[i]=match.encode(voice.samples,voice.rate);
                 generated[i]=match.encode(output.samples,output.rate);

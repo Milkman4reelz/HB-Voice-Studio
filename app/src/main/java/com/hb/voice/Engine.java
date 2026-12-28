@@ -76,11 +76,15 @@ final class Engine {
         if (reference != null) {
             GenerationConfig options = new GenerationConfig();
             options.setNumSteps(4);
+            // Keep pauses at their generated length. The binding defaults to 0.2.
+            options.setSilenceScale(1f);
+            options.setSpeed(speed);
             options.setReferenceText(prompt);
             options.setExtra(java.util.Collections.singletonMap("min_char_in_sentence","30"));
             options.setReferenceAudio(reference.samples);
             options.setReferenceSampleRate(reference.rate);
             audio = tts.generateWithConfig(script, options);
+            speed=1f;
         } else {
             audio = tts.generate(script, speaker, speed);
             speed=1f;
