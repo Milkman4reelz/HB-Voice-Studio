@@ -1,0 +1,96 @@
+package com.hb.voice;
+
+import android.app.Service;
+import android.content.*;
+import android.os.*;
+import android.net.Uri;
+import java.io.*;
+import java.util.concurrent.*;
+import java.util.function.Consumer;
+
+// One private process per session. Unbinding can stop a stalled native call
+// without interrupting the Activity or losing the selected voice.
+public final class CloneService extends Service {
+    private final ExecutorService serial=Executors.newSingleThreadExecutor();
+    public IBinder onBind(Intent intent){
+        return new Messenger(new Handler(Looper.getMainLooper(),msg->{
+            Bundle args=msg.getData();
+            Messenger reply=msg.replyTo;
+            serial.execute(()->{
+                Engine e=new Engine();
+                try{
+                    File wav=new File(getCacheDir(),args.getString("input"));
+                    Reference r=Reference.read(this,Uri.fromFile(wav));
+                    wav.delete();
+                    File out=new File(getCacheDir(),args.getString("output"));
+                    e.render(this,args.getString("text"),0,r,args.getFloat("speed"),args.getFloat("pitch"),out);
+                    reply.send(Message.obtain(null,1));
+                }catch(Throwable ex){
+                    Message error=Message.obtain(null,2);
+                    Bundle b=new Bundle();
+                    b.putString("reason",ex.getClass().getSimpleName()+" · "+ex.getMessage());
+                    error.setData(b);
+                    try{reply.send(error);}catch(RemoteException ignored){}
+                }finally{e.close();}
+            });
+            return true;
+        })).getBinder();
+    }
+    public void onDestroy(){
+        serial.shutdownNow();
+        super.onDestroy();
+        if(getPackageName().concat(":clone").equals(processName())) android.os.Process.killProcess(android.os.Process.myPid());
+    }
+    private String processName(){
+        if(Build.VERSION.SDK_INT>=28)return android.app.Application.getProcessName();
+        try(BufferedReader reader=new BufferedReader(new FileReader("/proc/self/cmdline"))){
+            return reader.readLine().trim();
+        }catch(Exception e){return "";}
+    }
+
+    // Called only from the studio's background worker.
+    static void runClone(Context c,Reference ref,String text,float speed,float pitch,
+                         File out,Consumer<String> update,java.util.function.BooleanSupplier canceled)throws Exception{
+        File in=File.createTempFile("hb-input-", ".wav",c.getCacheDir());
+        ArrayBlockingQueue<String> result=new ArrayBlockingQueue<>(1);
+        Message request=Message.obtain(null,1);
+        request.replyTo=new Messenger(new Handler(Looper.getMainLooper(),m->{
+            result.offer(m.what==1?"":m.getData().getString("reason","Voice engine error"));
+            return true;
+        }));
+        ServiceConnection connection=new ServiceConnection(){
+            public void onServiceConnected(ComponentName n,IBinder binder){
+                try{new Messenger(binder).send(request);}
+                catch(Exception e){result.offer("Could not start clone. Try again.");}
+            }
+            public void onServiceDisconnected(ComponentName n){result.offer("Voice engine stopped. Try a shorter line.");}
+            public void onBindingDied(ComponentName n){onServiceDisconnected(n);}
+        };
+        boolean bound=false;
+        try{
+            Booth.write(in,ref);
+            Bundle b=new Bundle();
+            b.putString("input",in.getName());b.putString("output",out.getName());
+            b.putString("text",text);b.putFloat("speed",speed);b.putFloat("pitch",pitch);
+            request.setData(b);
+            bound=c.bindService(new Intent(c,CloneService.class),connection,Context.BIND_AUTO_CREATE);
+            if(!bound)throw new IOException("Cannot open voice engine.");
+            long start=SystemClock.elapsedRealtime();
+            int last=-1,limit=Math.min(300,75+text.length());
+            for(;;){
+                int seconds=(int)((SystemClock.elapsedRealtime()-start)/1000);
+                if(canceled.getAsBoolean())throw new IOException("Clone canceled. Your sample is still selected.");
+                if(seconds>=limit)throw new IOException("Clone timed out. Try Test my clone or use a shorter sentence.");
+                if(seconds!=last){last=seconds;update.accept("Generating clone · "+seconds+" s / "+limit+" s");}
+                String msg=result.poll(200,TimeUnit.MILLISECONDS);
+                if(msg==null)continue;
+                if(!msg.isEmpty())throw new IOException(msg);
+                if(out.length()<4844)throw new IOException("No usable speech. Try a new recording.");
+                return;
+            }
+        }finally{
+            if(bound)c.unbindService(connection);
+            in.delete();
+        }
+    }
+}

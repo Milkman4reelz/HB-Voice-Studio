@@ -15,11 +15,14 @@ final class Booth {
             short[] chunk=new short[4800];
             float[] pcm=new float[10*hz];
             mic.startRecording();
+            long deadline=android.os.SystemClock.elapsedRealtime()+16000;
             int sec=-1;
             for(int i=0;i<pcm.length;){
                 if(Thread.currentThread().isInterrupted())throw new IOException("Recording stopped");
                 if(i/hz!=sec){sec=i/hz;tick.accept(10-sec);}
-                int n=mic.read(chunk,0,Math.min(chunk.length,pcm.length-i));
+                if(android.os.SystemClock.elapsedRealtime()>deadline)throw new IOException("Mic timed out. Close other recording apps or import a WAV.");
+                int n=mic.read(chunk,0,Math.min(chunk.length,pcm.length-i),AudioRecord.READ_NON_BLOCKING);
+                if(n==0){android.os.SystemClock.sleep(15);continue;}
                 if(n<=0)throw new IOException("Microphone stopped. Try again.");
                 for(int j=0;j<n;j++) pcm[i++]=chunk[j]/32768f;
             }

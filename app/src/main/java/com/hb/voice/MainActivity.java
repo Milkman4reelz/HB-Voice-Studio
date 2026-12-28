@@ -33,7 +33,10 @@ public class MainActivity extends Activity {
     Reference ref;
     MediaPlayer player;
     File take;
-    boolean busy;
+    volatile boolean cancelClone;
+    boolean busy,resumed;
+    Button cancel,again;
+    File lastClone;
 
     int dp(int d){return Math.round(d*getResources().getDisplayMetrics().density);}
     GradientDrawable box(int color,int radius){
@@ -111,6 +114,11 @@ public class MainActivity extends Activity {
         button(cloning,"Record 10 seconds",false,this::record);
         label(cloning,"Try reading this aloud. “The sun came out just as we reached the ballpark. Can you hear that crowd? This is going to be a great game.”",14,MUTED);
         button(cloning,"Preview sample",false,this::preview);
+        button(cloning,"Test my clone",true,()->{if(!busy)renderLine("Hello, this is my voice.");});
+        cancel=button(cloning,"Cancel generation",false,()->{cancelClone=true;cancel.setEnabled(false);});
+        cancel.setVisibility(View.GONE);
+        again=button(cloning,"Replay clone",false,()->{if(!busy&&lastClone!=null)listenFile(lastClone);});
+        again.setVisibility(View.GONE);
         button(cloning,"Save voice",false,this::saveSpeaker);
         button(cloning,"My voices",false,this::library);
         cloning.setVisibility(View.GONE);
@@ -142,7 +150,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(8),dp(3),0);b.setLayoutParams(lp);
         }
         button(root,"Android device voices",false,()->startActivity(new Intent(this,DeviceActivity.class)));
-        label(root,"HB Voice Studio  1.2   •   Drafts stay on this device",12,MUTED);
+        label(root,"HB Voice Studio  1.3   •   Drafts stay on this device",12,MUTED);
         lock(false);
     }
 
@@ -237,6 +245,7 @@ public class MainActivity extends Activity {
     void clearRef(){note.setText("No sample selected");ref=null;pick.setText("Choose recording");}
     void lock(boolean on){
         busy=on;
+        if(!on)cancel.setVisibility(View.GONE);
         progress.setVisibility(on?View.VISIBLE:View.GONE);
         for(View v:new View[]{generate,voices,mood,input,speed,pitch,pick,consent}) v.setEnabled(!on);
         for(Button b:new Button[]{play,saveWav,saveMp3}){
@@ -266,15 +275,24 @@ public class MainActivity extends Activity {
         if(clone&&(!consent.isChecked()||ref==null)){say("Confirm permission and choose a recording");return;}
         float rate=(.5f+speed.getProgress()/100f)*tempo[m],st=(pitch.getProgress()-10)*.5f+tone[m];
         Reference sample=clone?ref:null;
+        if(clone){cancelClone=false;cancel.setEnabled(true);cancel.setVisibility(View.VISIBLE);}
         work("Rendering on this device… First use takes longer.",()->{
             File next=File.createTempFile("hb-take-",".wav",getCacheDir());
-            try {engine.render(this,line,sid,sample,rate,st,next);}
+            try {
+                if(sample!=null){
+                    engine.close();
+                    CloneService.runClone(this,sample,line,rate,st,next,
+                       msg->runOnUiThread(()->{if(!isDestroyed()&&busy)say(msg);}),()->cancelClone);
+                }else engine.render(this,line,sid,null,rate,st,next);
+            }
             catch(Exception | Error e){next.delete();throw e;}
             return ()->{
                 if(take!=null)take.delete();
+                lastClone=clone?next:null;
+                again.setVisibility(clone?View.VISIBLE:View.GONE);
                 take=next;caption.setText(names[sid]+"  /  "+moods[m]+"\n"+line.substring(0,Math.min(line.length(),48)));
                 status.setText("Take ready · Save a copy to keep it");
-                if(hasWindowFocus())listen();
+                if(resumed)listen();else say("Ready · Tap Play take to listen");
             };
         });
     }
@@ -282,11 +300,25 @@ public class MainActivity extends Activity {
     void listenFile(File source){
         if(player!=null){stop();return;}
         try{
-            player=new MediaPlayer();player.setDataSource(source.getPath());
-            player.setOnCompletionListener(p->stop());
-            player.setOnErrorListener((p,a,b)->{stop();status.setText("Playback failed");return true;});
-            player.prepare();player.start();play.setText("Stop playback");
-        }catch(Exception e){stop();status.setText("Could not play this take");}
+            android.media.AudioManager am=(android.media.AudioManager)getSystemService(AUDIO_SERVICE);
+            if(am.getStreamVolume(android.media.AudioManager.STREAM_MUSIC)==0){
+                say("Media volume is muted. Turn it up and tap Play again.");stop();return;
+            }
+            player=new MediaPlayer();
+            player.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                 .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH).build());
+            player.setDataSource(source.getPath());
+            player.setOnCompletionListener(p->{if(p==player){stop();say(source==take?"Playback complete · Save WAV or MP3":"Sample preview complete · Tap Test my clone");}});
+            player.setOnErrorListener((p,a,b)->{if(p==player){stop();say("Playback failed · "+a+" / "+b);}return true;});
+            player.setOnPreparedListener(p->{
+                if(player!=p)return;
+                if(!resumed){stop();return;}
+                p.start();play.setText("Stop playback");
+                say((source==take?"Playing take":"Playing sample")+" · "+String.format(Locale.US,"%.1f s",p.getDuration()/1000f)+" · Check media volume or Bluetooth if silent");
+            });
+            player.prepareAsync();
+        }catch(Exception e){stop();say("Could not play audio · "+e.getMessage());}
     }
     void stop(){
         if(demo!=null){demo.delete();demo=null;}
@@ -321,11 +353,13 @@ public class MainActivity extends Activity {
             });
         }
     }
+    protected void onResume(){super.onResume();resumed=true;}
     protected void onPause(){
+        resumed=false;
         recording=false;stop();getPreferences(0).edit().putString("draft",input.getText().toString()).apply();super.onPause();
     }
     protected void onDestroy(){
-        stop();ref=null;File last=take;
+        cancelClone=true;stop();ref=null;File last=take;
         worker.execute(()->{engine.close();if(last!=null)last.delete();});
         worker.shutdown();super.onDestroy();
     }

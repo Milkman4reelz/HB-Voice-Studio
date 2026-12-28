@@ -24,7 +24,32 @@ public class RenderTest extends Instrumentation {
             Reference decoded=Reference.read(c,Uri.fromFile(mp3));
             Log.i("HBTest","MP3 decoded samples "+decoded.samples.length);
             if(Math.abs(ref.samples.length-decoded.samples.length)>ref.rate/2) throw new IOException("MP3 duration mismatch");
-            engine.render(c,"Testing a new sentence.",0,ref,1f,0,clone);
+            engine.close();
+            float[] mic=new float[ref.samples.length*2];
+            for(int i=0;i<mic.length;i++)mic[i]=ref.samples[i/2];
+            Reference phone=new Reference(mic,ref.rate*2);
+            Log.i("HBTest","Mic-format reference "+phone.rate);
+            CloneService.runClone(c,phone,"Hello, this is my voice.",1f,0,clone,
+                s->Log.i("HBTest",s),()->false);
+            int count=0;double power=0;
+            try(DataInputStream file=new DataInputStream(new BufferedInputStream(new FileInputStream(clone)))){
+                file.skipBytes(44);
+                while(file.available()>1){double v=Short.reverseBytes(file.readShort())/32768.0;power+=v*v;count++;}
+            }
+            double rms=Math.sqrt(power/Math.max(1,count));
+            Log.i("HBTest","Clone RMS "+rms);
+            if(rms<0.003)throw new IOException("Clone inaudible");
+            android.media.MediaPlayer player=new android.media.MediaPlayer();
+            try{
+                java.util.concurrent.CountDownLatch done=new java.util.concurrent.CountDownLatch(1);
+                player.setDataSource(clone.getPath());
+                player.setOnCompletionListener(p->done.countDown());
+                player.setOnErrorListener((p,a,x)->true);
+                player.prepare();
+                player.start();
+                if(!done.await(20,java.util.concurrent.TimeUnit.SECONDS))throw new IOException("Playback timeout");
+                Log.i("HBTest","Playback completed");
+            }finally{player.release();}
             Log.i("HBTest","Pocket PCM bytes "+clone.length());
             if(clone.length()<12000) throw new IOException("Short clone");
             b.putString("stream","HB_AUDIO_OK");
