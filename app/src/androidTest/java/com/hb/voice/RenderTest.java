@@ -60,6 +60,7 @@ public class RenderTest extends Instrumentation {
             }finally{player.release();}
             Log.i("HBTest","Pocket PCM bytes "+clone.length());
             if(clone.length()<12000) throw new IOException("Short clone");
+            compareVoices(c,engine);
             b.putString("stream","HB_AUDIO_OK");
             finish(Activity.RESULT_OK,b);
         } catch(Throwable t) {
@@ -67,5 +68,33 @@ public class RenderTest extends Instrumentation {
             b.putString("stream",t.toString());
             finish(Activity.RESULT_CANCELED,b);
         } finally {engine.close();}
+    }
+
+    void compareVoices(Context c,Engine engine)throws Exception {
+        String[] names={"Selfie","casual"};
+        float[][] ref=new float[2][], generated=new float[2][];
+        for(int i=0;i<2;i++){
+            File file=new File(c.getCacheDir(),names[i]+".wav");
+            try(InputStream in=getContext().getAssets().open(file.getName());
+                OutputStream out=new FileOutputStream(file)){
+                byte[] block=new byte[16384];
+                int n;
+                while((n=in.read(block))!=-1)out.write(block,0,n);
+            }
+            Reference voice=Reference.read(c,Uri.fromFile(file));
+            File result=new File(c.getCacheDir(),"result"+i+".wav");
+            engine.render(c,"The game starts at seven tonight. I will meet you at the ballpark.",0,voice,1f,0,result);
+            Reference output=Reference.read(c,Uri.fromFile(result));
+            try(VoiceMatch match=new VoiceMatch(c)){
+                ref[i]=match.encode(voice.samples,voice.rate);
+                generated[i]=match.encode(output.samples,output.rate);
+            }
+        }
+        for(int i=0;i<2;i++){
+            double own=VoiceMatch.cosine(generated[i],ref[i]);
+            double other=VoiceMatch.cosine(generated[i],ref[1-i]);
+            Log.i("HBTest",names[i]+" own="+own+" other="+other);
+            if(own<0.35||own-other<0.10)throw new IOException("Speaker separation failed");
+        }
     }
 }

@@ -101,8 +101,9 @@ public class MainActivity extends Activity {
         LinearLayout panel=card(root);
         label(panel,"VOICE    /    KOKORO + POCKET TTS",12,MINT);
         voices=spinner(panel,names);
+        voices.setSelection(getPreferences(0).getInt("voiceIndex",names.length-1));
         cloning=new LinearLayout(this);cloning.setOrientation(1);add(panel,cloning,0);
-        label(cloning,"Use one clear voice without music. Each clone is checked for recognizable English words offline. We trim silence from the first 15 seconds and keep up to 10 seconds.",14,MUTED);
+        label(cloning,"Use one clear voice without music. We compare the speaker and words offline. Test my clone uses natural speed and pitch. We trim silence from the first 15 seconds and keep up to 10 seconds.",14,MUTED);
         consent=new CheckBox(this);consent.setText("I own this voice or have permission to clone it.");add(cloning,consent,4);
         consent.setOnCheckedChangeListener((v,on)->{if(!on){stop();clearRef();}else consent.setError(null);});
         pick=button(cloning,"Choose recording",false,()->{
@@ -114,7 +115,7 @@ public class MainActivity extends Activity {
         button(cloning,"Record 10 seconds",false,this::record);
         label(cloning,"Try reading this aloud. “The sun came out just as we reached the ballpark. Can you hear that crowd? This is going to be a great game.”",14,MUTED);
         button(cloning,"Preview sample",false,this::preview);
-        button(cloning,"Test my clone",true,()->{if(!busy)renderLine("Hello, this is my voice.");});
+        button(cloning,"Test my clone",true,()->{if(!busy){voices.setSelection(names.length-1);renderLine("The game starts at seven tonight. I will meet you at the ballpark.",true);}});
         cancel=button(cloning,"Cancel generation",false,()->{cancelClone=true;cancel.setEnabled(false);});
         cancel.setVisibility(View.GONE);
         again=button(cloning,"Replay clone",false,()->{if(!busy&&lastClone!=null)listenFile(lastClone);});
@@ -129,6 +130,9 @@ public class MainActivity extends Activity {
             public void onItemSelected(AdapterView<?> a,View v,int pos,long id){
                 boolean clone=pos==names.length-1;
                 cloning.setVisibility(clone?View.VISIBLE:View.GONE);
+                stop();
+                generate.setText(clone?"Generate with my recording":"Generate preset · "+names[pos]);
+                getPreferences(0).edit().putInt("voiceIndex",pos).apply();
                 
             }
         });
@@ -150,7 +154,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(8),dp(3),0);b.setLayoutParams(lp);
         }
         button(root,"Android device voices",false,()->startActivity(new Intent(this,DeviceActivity.class)));
-        label(root,"HB Voice Studio  1.4   •   Drafts stay on this device",12,MUTED);
+        label(root,"HB Voice Studio  1.5   •   Drafts stay on this device",12,MUTED);
         lock(false);
     }
 
@@ -159,6 +163,9 @@ public class MainActivity extends Activity {
     volatile boolean recording;
     void say(String s){note.setText(s);status.setText(s);}
     void accept(Reference r,String title){
+        stop();
+        voices.setSelection(names.length-1);
+        resetReplay();
         ref=r;
         pick.setText("Replace recording");
         say(String.format(Locale.US,"%s · %.1f s · Preview, then tap Generate speech",title,r.samples.length/(double)r.rate));
@@ -242,7 +249,12 @@ public class MainActivity extends Activity {
         }catch(IOException e){stop();say("Preview failed · "+e.getMessage());}
     }
 
-    void clearRef(){note.setText("No sample selected");ref=null;pick.setText("Choose recording");}
+    void resetReplay(){
+        lastClone=null;
+        again.setVisibility(View.GONE);
+        if(take!=null&&!caption.getText().toString().startsWith("PREVIOUS"))caption.setText("PREVIOUS TAKE · "+caption.getText());
+    }
+    void clearRef(){resetReplay();note.setText("No sample selected");ref=null;pick.setText("Choose recording");}
     void lock(boolean on){
         busy=on;
         if(!on)cancel.setVisibility(View.GONE);
@@ -268,14 +280,15 @@ public class MainActivity extends Activity {
     void render(){
         renderLine(input.getText().toString().trim());
     }
-    void renderLine(String line){
+    void renderLine(String line){renderLine(line,false);}
+    void renderLine(String line,boolean test){
         if (line.isEmpty()||line.length()>600){input.setError("Enter 1–600 characters");input.requestFocus();return;}
-        int sid=voices.getSelectedItemPosition(),m=mood.getSelectedItemPosition();
+        int sid=test?names.length-1:voices.getSelectedItemPosition(),m=test?0:mood.getSelectedItemPosition();
         boolean clone=sid==names.length-1;
         if(clone&&(!consent.isChecked()||ref==null)){say("Confirm permission and choose a recording");return;}
-        float rate=(.5f+speed.getProgress()/100f)*tempo[m],st=(pitch.getProgress()-10)*.5f+tone[m];
+        float rate=test?1f:(.5f+speed.getProgress()/100f)*tempo[m],st=test?0f:(pitch.getProgress()-10)*.5f+tone[m];
         Reference sample=clone?ref:null;
-        if(clone){cancelClone=false;cancel.setEnabled(true);cancel.setVisibility(View.VISIBLE);}
+        if(clone){resetReplay();cancelClone=false;cancel.setEnabled(true);cancel.setVisibility(View.VISIBLE);}
         work("Rendering on this device… First use takes longer.",()->{
             File next=File.createTempFile("hb-take-",".wav",getCacheDir());
             try {
@@ -315,7 +328,7 @@ public class MainActivity extends Activity {
                 if(player!=p)return;
                 if(!resumed){stop();return;}
                 p.start();play.setText("Stop playback");
-                say((source==take?"Playing take":"Playing sample")+" · "+String.format(Locale.US,"%.1f s",p.getDuration()/1000f)+" · Check media volume or Bluetooth if silent");
+                say((source==take?(source==lastClone?"Playing clone":"Playing last take"):"Playing sample")+" · "+String.format(Locale.US,"%.1f s",p.getDuration()/1000f)+" · Check media volume or Bluetooth if silent");
             });
             player.prepareAsync();
         }catch(Exception e){stop();say("Could not play audio · "+e.getMessage());}

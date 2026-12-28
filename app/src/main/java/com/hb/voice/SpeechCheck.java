@@ -7,6 +7,7 @@ import com.k2fsa.sherpa.onnx.*;
 
 final class SpeechCheck {
     static final class Unclear extends IOException {
+        Unclear(String reason){super(reason);}
         Unclear(){super("Could not verify the words after synthesis. Try a clear, dry recording of one speaker and a short English sentence.");}
     }
     static void level(float[] x)throws Unclear{

@@ -23,14 +23,6 @@ public final class CloneService extends Service {
                     Reference r=readPreparedReference(wav);
                     wav.delete();
                     File out=new File(getCacheDir(),args.getString("output"));
-                    if(r.rate==48000){
-                        float[] half=new float[r.samples.length/2];
-                        for(int i=0;i<half.length;i++){
-                            int j=2*i;
-                            half[i]=(r.samples[Math.max(0,j-1)]+2*r.samples[j]+r.samples[j+1])*.25f;
-                        }
-                        r=new Reference(half,24000);
-                    }
                     try{
                         e.render(this,args.getString("text"),0,r,args.getFloat("speed"),args.getFloat("pitch"),out);
                     }catch(SpeechCheck.Unclear failed){
@@ -103,12 +95,12 @@ public final class CloneService extends Service {
             bound=c.bindService(new Intent(c,CloneService.class),connection,Context.BIND_AUTO_CREATE);
             if(!bound)throw new IOException("Cannot open voice engine.");
             long start=SystemClock.elapsedRealtime();
-            int last=-1,limit=Math.min(300,115+text.length());
+            int last=-1,limit=Math.min(300,175+text.length());
             for(;;){
                 int seconds=(int)((SystemClock.elapsedRealtime()-start)/1000);
                 if(canceled.getAsBoolean())throw new IOException("Clone canceled. Your sample is still selected.");
                 if(seconds>=limit)throw new IOException("Clone timed out. Try Test my clone or use a shorter sentence.");
-                if(seconds!=last){last=seconds;update.accept("Generating and checking speech · "+seconds+" s / "+limit+" s");}
+                if(seconds!=last){last=seconds;update.accept("Checking speaker and words · "+seconds+" s / "+limit+" s");}
                 String msg=result.poll(200,TimeUnit.MILLISECONDS);
                 if(msg==null)continue;
                 if(!msg.isEmpty())throw new IOException(msg);

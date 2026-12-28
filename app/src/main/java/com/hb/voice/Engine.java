@@ -23,7 +23,7 @@ final class Engine {
         configure(dir,cloneVoice);
     }
     static String unpack(Context context,String name)throws IOException {
-        File root = new File(context.getNoBackupFilesDir(), name + "-10");
+        File root = new File(context.getNoBackupFilesDir(), name + (name.equals("pocket") ? "-15" : "-10"));
         File marker = new File(root,"ready");
         if (!marker.exists()) {
             root.mkdirs();
@@ -50,10 +50,10 @@ final class Engine {
         config.getModel().setNumThreads(3);
         if (cloneVoice) {
             OfflineTtsPocketModelConfig p = config.getModel().getPocket();
-            p.setLmFlow(dir+"lm_flow.int8.onnx");
-            p.setLmMain(dir+"lm_main.int8.onnx");
+            p.setLmFlow(dir+"lm_flow.onnx");
+            p.setLmMain(dir+"lm_main.onnx");
             p.setEncoder(dir+"encoder.onnx");
-            p.setDecoder(dir+"decoder.int8.onnx");
+            p.setDecoder(dir+"decoder.onnx");
             p.setTextConditioner(dir+"text_conditioner.onnx");
             p.setVocabJson(dir+"vocab.json");
             p.setTokenScoresJson(dir+"token_scores.json");
@@ -76,7 +76,8 @@ final class Engine {
         GeneratedAudio audio;
         if (reference != null) {
             GenerationConfig options = new GenerationConfig();
-            options.setNumSteps(12);
+            options.setNumSteps(5);
+            options.setExtra(java.util.Collections.singletonMap("temperature","0.6"));
             options.setReferenceAudio(reference.samples);
             options.setReferenceSampleRate(reference.rate);
             audio = tts.generateWithConfig(script, options);
@@ -87,7 +88,18 @@ final class Engine {
         if (audio == null) throw new IOException("Could not render speech");
         int rate = audio.getSampleRate();
         float[] raw=audio.getSamples();
-        if(reference!=null) SpeechCheck.level(raw);
+        if(reference!=null) {
+            close();
+            SpeechCheck.level(raw);
+            SpeechCheck.checkSignal(raw,rate);
+            try(VoiceMatch match=new VoiceMatch(context)){
+                float[] target=match.encode(reference.samples,reference.rate);
+                double score=VoiceMatch.cosine(target,match.encode(raw,rate));
+                if((context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
+                    android.util.Log.i("HBTest","Speaker cosine "+score);
+                if(score<0.35) throw new SpeechCheck.Unclear("Voice differed from the recording. Playback blocked. Try a longer sentence or a clearer sample.");
+            }
+        }
         short[] pcm=Audio.process(raw,rate,speed,pitch);
         if(reference!=null)SpeechCheck.verify(context,pcm,rate,script);
         Audio.wave(output,rate,pcm);
