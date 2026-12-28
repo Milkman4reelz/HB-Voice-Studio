@@ -142,7 +142,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(8),dp(3),0);b.setLayoutParams(lp);
         }
         button(root,"Android device voices",false,()->startActivity(new Intent(this,DeviceActivity.class)));
-        label(root,"HB Voice Studio  1.1 beta   •   Drafts stay on this device",12,MUTED);
+        label(root,"HB Voice Studio  1.2   •   Drafts stay on this device",12,MUTED);
         lock(false);
     }
 

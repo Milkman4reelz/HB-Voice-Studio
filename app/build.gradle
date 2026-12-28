@@ -7,9 +7,16 @@ android {
         minSdk 26
         targetSdk 34
         testInstrumentationRunner 'com.hb.voice.RenderTest'
-        versionCode 11
-        versionName '1.1-beta'
+        versionCode (project.findProperty('hbCode') ?: '12').toInteger()
+        versionName '1.2'
         ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    buildTypes {
+        release {
+            applicationIdSuffix '.studio'
+            resValue 'string', 'app_name', 'HB Voice Studio'
+        }
+        debug { resValue 'string', 'app_name', 'HB Voice Studio Dev' }
     }
     androidResources { noCompress += ['onnx','bin'] }
     packaging { jniLibs { useLegacyPackaging true } }

@@ -2,28 +2,75 @@ name: Android APK
 on:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
-  contents: write
+  contents: read
 jobs:
-  initialize:
+  build:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - name: Initialize encrypted signing store once
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4205f6774b7e279cc5b635216966b3a43e039787
+          path: .hb-store
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: bash prepare.sh
+      - name: Build consecutive release versions and audio tests
+        run: |
+          set -euo pipefail
+          code=$((1000 + 2 * GITHUB_RUN_NUMBER))
+          gradle assembleRelease -PhbCode=$((code - 1))
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/previous.apk"
+          gradle testDebugUnitTest assembleDebug assembleDebugAndroidTest assembleRelease -PhbCode="$code"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/current.apk"
+      - name: Sign and verify both versions
         env:
           HB_PASS: ${{ secrets.HB_SIGNING_PASSWORD }}
         run: |
           set -euo pipefail
-          umask 077
-          test "${#HB_PASS}" -ge 64
-          test -z "$(git ls-remote origin refs/heads/hb-signing)"
-          cd "$GITHUB_WORKSPACE"
-          keytool -genkeypair -keystore "$RUNNER_TEMP/hb.p12" -storetype PKCS12 -alias hb -keyalg RSA -keysize 3072 -validity 20000 -dname "CN=HB Voice Studio" -storepass:env HB_PASS
-          keytool -exportcert -alias hb -keystore "$RUNNER_TEMP/hb.p12" -storepass:env HB_PASS | sha256sum
-          unset HB_PASS
-          blob=$(git hash-object -w "$RUNNER_TEMP/hb.p12")
-          tree=$(printf '100644 blob %s\thb.p12\n' "$blob" | git mktree)
-          commit=$(git -c user.name=github-actions -c user.email=github-actions@users.noreply.github.com commit-tree "$tree" -m "Encrypted HB Voice Studio signing store")
-          git push origin "$commit:refs/heads/hb-signing"
-          echo "Signing commit $commit"
-          rm "$RUNNER_TEMP/hb.p12"
+          test -n "$HB_PASS"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          expected=554bdc9143936e8ed57860c36d4b321d3f833c291e6591a5b27044ea6a925348
+          for name in previous current; do
+            apk="$RUNNER_TEMP/$name.apk"
+            "$tools/apksigner" sign --ks .hb-store/hb.p12 --ks-key-alias hb --ks-pass env:HB_PASS "$apk"
+            "$tools/apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/$name.cert"
+            grep -Fx "Signer #1 certificate SHA-256 digest: $expected" "$RUNNER_TEMP/$name.cert"
+            "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/$name.info"
+            grep "^package: name='com.hb.voice.studio'" "$RUNNER_TEMP/$name.info"
+          done
+          cp "$RUNNER_TEMP/current.apk" HB-Voice-Studio.apk
+          sha256sum HB-Voice-Studio.apk
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        timeout-minutes: 15
+        with:
+          api-level: 33
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 6G
+          script: bash smoke.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HB-Voice-Studio-APK
+          path: HB-Voice-Studio.apk
+          if-no-files-found: error
