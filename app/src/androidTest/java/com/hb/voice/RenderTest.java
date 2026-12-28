@@ -22,6 +22,15 @@ public class RenderTest extends Instrumentation {
                 catch(SpeechCheck.Unclear expected){}
             }
             Log.i("HBTest","Rejected white noise and 120 Hz buzz");
+            double[] hz=new double[2];
+            for(int k=0;k<2;k++){
+                float[] tone=new float[48000];
+                for(int i=0;i<tone.length;i++)tone[i]=.3f*(float)Math.sin(i*2*Math.PI*(120+120*k)/24000);
+                hz[k]=VoicePitch.median(tone,24000);
+            }
+            if(!VoicePitch.compatible(hz[0],hz[0])||VoicePitch.compatible(hz[0],hz[1])||
+                Math.abs(hz[0]-120)>5||Math.abs(hz[1]-240)>5)throw new IOException("Octave rejection failed");
+            Log.i("HBTest","Rejected octave mismatch "+hz[0]+" -> "+hz[1]);
             File wave=new File(c.getCacheDir(),"test.wav");
             File mp3=new File(c.getCacheDir(),"test.mp3");
             File clone=new File(c.getCacheDir(),"clone.wav");
@@ -81,6 +90,10 @@ public class RenderTest extends Instrumentation {
             Log.i("HBTest","Checking "+names[i]+" at "+voice.rate);
             CloneService.runClone(c,voice,"The game starts at seven tonight. I will meet you at the ballpark.",1f,0,result,s->{},()->false);
             Reference output=Reference.read(c,Uri.fromFile(result));
+            double refPitch=VoicePitch.median(voice.samples,voice.rate),outputPitch=VoicePitch.median(output.samples,output.rate);
+            Log.i("HBTest",names[i]+" pitch reference="+refPitch+" output="+outputPitch);
+            if(!Double.isFinite(refPitch)||!Double.isFinite(outputPitch)||!VoicePitch.compatible(refPitch,outputPitch))
+                throw new IOException("Pitch regression");
             int quiet=0,longest=0;
             for(int k=output.rate/5;k<output.samples.length-output.rate/5;k++){
                 quiet=Math.abs(output.samples[k])<0.015f?quiet+1:0;
@@ -96,7 +109,7 @@ public class RenderTest extends Instrumentation {
             double own=VoiceMatch.cosine(generated[i],ref[i]);
             double other=VoiceMatch.cosine(generated[i],ref[1-i]);
             Log.i("HBTest",names[i]+" own="+own+" other="+other);
-            if(own<0.35||own-other<0.10)throw new IOException("Speaker separation failed");
+            if(own<VoiceMatch.MIN_SIMILARITY||own-other<0.10)throw new IOException("Speaker separation failed");
         }
     }
 }

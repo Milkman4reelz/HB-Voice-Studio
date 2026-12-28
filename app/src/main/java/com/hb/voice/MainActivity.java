@@ -103,7 +103,7 @@ public class MainActivity extends Activity {
         voices=spinner(panel,names);
         voices.setSelection(getPreferences(0).getInt("voiceIndex",names.length-1));
         cloning=new LinearLayout(this);cloning.setOrientation(1);add(panel,cloning,0);
-        label(cloning,"Use one clear voice without music. We compare the speaker and words offline. Test my clone uses natural speed and pitch. We trim silence from the first 15 seconds and keep up to 10 seconds.",14,MUTED);
+        label(cloning,"Use one clear voice without music. We compare speaker identity, pitch and words offline. Test my clone uses natural speed and pitch. We trim silence from the first 15 seconds and keep up to 10 seconds.",14,MUTED);
         consent=new CheckBox(this);consent.setText("I own this voice or have permission to clone it.");add(cloning,consent,4);
         consent.setOnCheckedChangeListener((v,on)->{if(!on){stop();clearRef();}else consent.setError(null);});
         pick=button(cloning,"Choose recording",false,()->{
@@ -288,7 +288,7 @@ public class MainActivity extends Activity {
         if(clone&&(!consent.isChecked()||ref==null)){say("Confirm permission and choose a recording");return;}
         float rate=test?1f:(.5f+speed.getProgress()/100f)*tempo[m],st=test?0f:(pitch.getProgress()-10)*.5f+tone[m];
         Reference sample=clone?ref:null;
-        if(clone){resetReplay();cancelClone=false;cancel.setEnabled(true);cancel.setVisibility(View.VISIBLE);}
+        if(clone){resetReplay();if(take!=null){stop();take.delete();take=null;caption.setText("New clone pending");}cancelClone=false;cancel.setEnabled(true);cancel.setVisibility(View.VISIBLE);}
         work("Rendering on this device… First use takes longer.",()->{
             File next=File.createTempFile("hb-take-",".wav",getCacheDir());
             try {

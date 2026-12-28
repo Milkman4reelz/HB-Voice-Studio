@@ -69,13 +69,17 @@ final class Engine {
 
     void render(Context context, String script, int speaker, Reference reference,
                 float speed, float pitch, File output) throws IOException {
+        render(context,script,speaker,reference,speed,pitch,output,6);
+    }
+    void render(Context context, String script, int speaker, Reference reference,
+                float speed, float pitch, File output,int steps) throws IOException {
         String prompt=reference==null?null:SpeechCheck.transcribe(context,reference.samples,reference.rate);
         load(context, reference != null);
         try {
         GeneratedAudio audio;
         if (reference != null) {
             GenerationConfig options = new GenerationConfig();
-            options.setNumSteps(4);
+            options.setNumSteps(steps);
             // Keep pauses at their generated length. The binding defaults to 0.2.
             options.setSilenceScale(1f);
             options.setSpeed(speed);
@@ -96,12 +100,18 @@ final class Engine {
             close();
             SpeechCheck.level(raw);
             SpeechCheck.checkSignal(raw,rate);
+            double refHz=VoicePitch.median(reference.samples,reference.rate);
+            double cloneHz=VoicePitch.median(raw,rate);
+            if((context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
+                android.util.Log.i("HBTest","Pitch reference="+refHz+" generated="+cloneHz);
+            if(!VoicePitch.compatible(refHz,cloneHz))
+                throw new SpeechCheck.Unclear("Generated pitch is unlike the recording. No mismatched clone was saved.");
             try(VoiceMatch match=new VoiceMatch(context)){
                 float[] target=match.encode(reference.samples,reference.rate);
                 double score=VoiceMatch.cosine(target,match.encode(raw,rate));
                 if((context.getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
                     android.util.Log.i("HBTest","Speaker cosine "+score);
-                if(score<0.35) throw new SpeechCheck.Unclear("Voice differed from the recording. Playback blocked. Try a longer sentence or a clearer sample.");
+                if(score<VoiceMatch.MIN_SIMILARITY) throw new SpeechCheck.Unclear("Generated speaker differs from your recording. No mismatched clone was saved.");
             }
         }
         short[] pcm=Audio.process(raw,rate,speed,pitch);

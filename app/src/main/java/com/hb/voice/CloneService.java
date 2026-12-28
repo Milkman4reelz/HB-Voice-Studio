@@ -26,9 +26,9 @@ public final class CloneService extends Service {
                     try{
                         e.render(this,args.getString("text"),0,r,args.getFloat("speed"),args.getFloat("pitch"),out);
                     }catch(SpeechCheck.Unclear failed){
-                        int end=Math.min(r.samples.length,6*r.rate);
-                        Reference shorter=new Reference(java.util.Arrays.copyOf(r.samples,end),r.rate);
-                        e.render(this,args.getString("text"),0,shorter,args.getFloat("speed"),args.getFloat("pitch"),out);
+                        // Keep the entire original voice prompt. Shortening can lose identity.
+                        // Retry at the distill model's recommended four steps.
+                        e.render(this,args.getString("text"),0,r,args.getFloat("speed"),args.getFloat("pitch"),out,4);
                     }
                     reply.send(Message.obtain(null,1));
                 }catch(Throwable ex){
@@ -100,7 +100,7 @@ public final class CloneService extends Service {
                 int seconds=(int)((SystemClock.elapsedRealtime()-start)/1000);
                 if(canceled.getAsBoolean())throw new IOException("Clone canceled. Your sample is still selected.");
                 if(seconds>=limit)throw new IOException("Clone timed out. Try Test my clone or use a shorter sentence.");
-                if(seconds!=last){last=seconds;update.accept("Checking speaker and words · "+seconds+" s / "+limit+" s");}
+                if(seconds!=last){last=seconds;update.accept("Checking voice, pitch and words · "+seconds+" s / "+limit+" s");}
                 String msg=result.poll(200,TimeUnit.MILLISECONDS);
                 if(msg==null)continue;
                 if(!msg.isEmpty())throw new IOException(msg);

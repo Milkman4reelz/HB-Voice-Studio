@@ -5,6 +5,7 @@ import com.k2fsa.sherpa.onnx.*;
 import java.io.IOException;
 
 final class VoiceMatch implements AutoCloseable {
+    static final double MIN_SIMILARITY=0.55;
     private final SpeakerEmbeddingExtractor model;
     VoiceMatch(Context context) throws IOException {
         String path = Engine.unpack(context,"speaker")+"camp.onnx";
