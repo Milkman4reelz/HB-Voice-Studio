@@ -67,6 +67,10 @@ final class Reference {
                     if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) format = codec.getOutputFormat();
                     if (index<0) continue;
                     data = codec.getOutputBuffer(index);
+                    if (data == null) { codec.releaseOutputBuffer(index,false); continue; }
+                    data.clear();
+                    data.position(info.offset);
+                    data.limit(info.offset + info.size);
                 }
                 rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
                 int channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
