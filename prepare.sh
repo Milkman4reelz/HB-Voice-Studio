@@ -17,9 +17,17 @@ for name in kokoro pocket; do
   ls -lh "$dir"
   find "$dir" -name '*.wav' -delete
 done
+curl -fsSL --retry 4 https://repo.maven.apache.org/maven2/net/qiujuer/lame/lame/1.0.0/lame-1.0.0.aar -o app/libs/lame.aar
+unzip -o app/libs/lame.aar 'jni/*/*.so' -d app/libs
+mkdir -p app/src/main/jniLibs
+cp -r app/libs/jni/* app/src/main/jniLibs/
 cd app/src/main/assets
 test -d kokoro/espeak-ng-data
 test -s kokoro/voices.bin
 test -s kokoro/tokens.txt
 test -s pocket/lm_main.int8.onnx
 mv kokoro/*.onnx kokoro/voice.onnx
+for pack in kokoro pocket; do
+  (cd "$pack" && zip -q -r -1 "../$pack.zip" .)
+  mv "$pack" "../../../libs/$pack-$(date +%s)"
+done

@@ -6,3 +6,5 @@ app/libs/
 app/src/main/assets/kokoro/
 app/src/main/assets/pocket/
 app/src/main/java/sonic/
+app/src/main/assets/*.zip
+app/src/main/jniLibs/
