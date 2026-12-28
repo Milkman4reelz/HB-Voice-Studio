@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
         });
         input.setText(getPreferences(0).getString("draft",""));add(script,input,6);
         LinearLayout panel=card(root);
-        label(panel,"VOICE    /    KOKORO + POCKET TTS",12,MINT);
+        label(panel,"VOICE    /    KOKORO + ZIPVOICE",12,MINT);
         voices=spinner(panel,names);
         voices.setSelection(getPreferences(0).getInt("voiceIndex",names.length-1));
         cloning=new LinearLayout(this);cloning.setOrientation(1);add(panel,cloning,0);

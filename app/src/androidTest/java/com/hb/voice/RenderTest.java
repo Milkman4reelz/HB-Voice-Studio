@@ -54,7 +54,7 @@ public class RenderTest extends Instrumentation {
                 if(!done.await(20,java.util.concurrent.TimeUnit.SECONDS))throw new IOException("Playback timeout");
                 Log.i("HBTest","Playback completed");
             }finally{player.release();}
-            Log.i("HBTest","Pocket PCM bytes "+clone.length());
+            Log.i("HBTest","ZipVoice PCM bytes "+clone.length());
             if(clone.length()<12000) throw new IOException("Short clone");
             b.putString("stream","HB_AUDIO_OK");
             finish(Activity.RESULT_OK,b);

@@ -18,12 +18,12 @@ final class Engine {
     private void load(Context context, boolean cloneVoice) throws IOException {
         if (tts != null && cloning == cloneVoice) return;
         close();
-        String name = cloneVoice ? "pocket" : "kokoro";
+        String name = cloneVoice ? "zipvoice" : "kokoro";
         String dir=unpack(context,name);
         configure(dir,cloneVoice);
     }
     static String unpack(Context context,String name)throws IOException {
-        File root = new File(context.getNoBackupFilesDir(), name + (name.equals("pocket") ? "-15" : "-10"));
+        File root = new File(context.getNoBackupFilesDir(), name + (name.equals("zipvoice") ? "-15" : "-10"));
         File marker = new File(root,"ready");
         if (!marker.exists()) {
             root.mkdirs();
@@ -49,15 +49,13 @@ final class Engine {
         OfflineTtsConfig config = new OfflineTtsConfig();
         config.getModel().setNumThreads(3);
         if (cloneVoice) {
-            OfflineTtsPocketModelConfig p = config.getModel().getPocket();
-            p.setLmFlow(dir+"lm_flow.onnx");
-            p.setLmMain(dir+"lm_main.onnx");
-            p.setEncoder(dir+"encoder.onnx");
-            p.setDecoder(dir+"decoder.onnx");
-            p.setTextConditioner(dir+"text_conditioner.onnx");
-            p.setVocabJson(dir+"vocab.json");
-            p.setTokenScoresJson(dir+"token_scores.json");
-            p.setVoiceEmbeddingCacheCapacity(0);
+            OfflineTtsZipVoiceModelConfig p=config.getModel().getZipvoice();
+            p.setTokens(dir+"tokens.txt");
+            p.setEncoder(dir+"encoder.int8.onnx");
+            p.setDecoder(dir+"decoder.int8.onnx");
+            p.setDataDir(dir+"espeak-ng-data");
+            p.setLexicon(dir+"lexicon.txt");
+            p.setVocoder(dir+"vocos.onnx");
         } else {
             OfflineTtsKokoroModelConfig k = config.getModel().getKokoro();
             k.setModel(dir+"voice.onnx");
@@ -71,13 +69,15 @@ final class Engine {
 
     void render(Context context, String script, int speaker, Reference reference,
                 float speed, float pitch, File output) throws IOException {
+        String prompt=reference==null?null:SpeechCheck.transcribe(context,reference.samples,reference.rate);
         load(context, reference != null);
         try {
         GeneratedAudio audio;
         if (reference != null) {
             GenerationConfig options = new GenerationConfig();
-            options.setNumSteps(5);
-            options.setExtra(java.util.Collections.singletonMap("temperature","0.6"));
+            options.setNumSteps(4);
+            options.setReferenceText(prompt);
+            options.setExtra(java.util.Collections.singletonMap("min_char_in_sentence","30"));
             options.setReferenceAudio(reference.samples);
             options.setReferenceSampleRate(reference.rate);
             audio = tts.generateWithConfig(script, options);

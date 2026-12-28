@@ -58,6 +58,9 @@ final class SpeechCheck {
         float[] x=new float[pcm.length];
         for(int i=0;i<x.length;i++)x[i]=pcm[i]/32768f;
         checkSignal(x,rate);
+        if(!matches(text,transcribe(c,x,rate)))throw new Unclear();
+    }
+    static String transcribe(Context c,float[] x,int rate)throws IOException{
         String d=Engine.unpack(c,"check")+"tiny.en-";
         OfflineRecognizerConfig cfg=new OfflineRecognizerConfig();
         OfflineWhisperModelConfig w=new OfflineWhisperModelConfig();
@@ -79,8 +82,8 @@ final class SpeechCheck {
                 }finally{stream.release();}
             }
         }finally{asr.release();}
-        if((c.getApplicationInfo().flags&android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0)
-            android.util.Log.i("HBTest","Test transcript "+heard);
-        if(!matches(text,heard.toString()))throw new Unclear();
+        String result=heard.toString().trim();
+        if(result.isEmpty())throw new Unclear("Could not hear speech in the recording.");
+        return result;
     }
 }
