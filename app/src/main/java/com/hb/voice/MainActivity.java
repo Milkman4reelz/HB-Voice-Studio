@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         label(panel,"VOICE    /    KOKORO + POCKET TTS",12,MINT);
         voices=spinner(panel,names);
         cloning=new LinearLayout(this);cloning.setOrientation(1);add(panel,cloning,0);
-        label(cloning,"Use one clear voice without music. We trim silence from the first 15 seconds and keep up to 10 seconds.",14,MUTED);
+        label(cloning,"Use one clear voice without music. Each clone is checked for recognizable English words offline. We trim silence from the first 15 seconds and keep up to 10 seconds.",14,MUTED);
         consent=new CheckBox(this);consent.setText("I own this voice or have permission to clone it.");add(cloning,consent,4);
         consent.setOnCheckedChangeListener((v,on)->{if(!on){stop();clearRef();}else consent.setError(null);});
         pick=button(cloning,"Choose recording",false,()->{
@@ -150,7 +150,7 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(8),dp(3),0);b.setLayoutParams(lp);
         }
         button(root,"Android device voices",false,()->startActivity(new Intent(this,DeviceActivity.class)));
-        label(root,"HB Voice Studio  1.3   •   Drafts stay on this device",12,MUTED);
+        label(root,"HB Voice Studio  1.4   •   Drafts stay on this device",12,MUTED);
         lock(false);
     }
 

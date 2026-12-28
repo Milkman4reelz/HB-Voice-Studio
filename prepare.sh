@@ -21,13 +21,17 @@ curl -fsSL --retry 4 https://repo.maven.apache.org/maven2/net/qiujuer/lame/lame/
 unzip -o app/libs/lame.aar 'jni/*/*.so' -d app/libs
 mkdir -p app/src/main/jniLibs
 cp -r app/libs/jni/* app/src/main/jniLibs/
+curl -fsSL --retry 4 "$base/asr-models/sherpa-onnx-whisper-tiny.en.tar.bz2" -o check.tar.bz2
+sha256sum check.tar.bz2
+mkdir -p app/src/main/assets/check
+tar -xjf check.tar.bz2 --strip-components=1 -C app/src/main/assets/check --wildcards '*/tiny.en-encoder.int8.onnx' '*/tiny.en-decoder.int8.onnx' '*/tiny.en-tokens.txt'
 cd app/src/main/assets
 test -d kokoro/espeak-ng-data
 test -s kokoro/voices.bin
 test -s kokoro/tokens.txt
 test -s pocket/lm_main.int8.onnx
 mv kokoro/*.onnx kokoro/voice.onnx
-for pack in kokoro pocket; do
+for pack in kokoro pocket check; do
   (cd "$pack" && zip -q -r -1 "../$pack.zip" .)
   mv "$pack" "../../../libs/$pack-$(date +%s)"
 done

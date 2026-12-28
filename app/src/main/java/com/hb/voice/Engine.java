@@ -19,6 +19,10 @@ final class Engine {
         if (tts != null && cloning == cloneVoice) return;
         close();
         String name = cloneVoice ? "pocket" : "kokoro";
+        String dir=unpack(context,name);
+        configure(dir,cloneVoice);
+    }
+    static String unpack(Context context,String name)throws IOException {
         File root = new File(context.getNoBackupFilesDir(), name + "-10");
         File marker = new File(root,"ready");
         if (!marker.exists()) {
@@ -39,7 +43,9 @@ final class Engine {
             }
             marker.createNewFile();
         }
-        String dir = root.getAbsolutePath()+"/";
+        return root.getAbsolutePath()+"/";
+    }
+    private void configure(String dir,boolean cloneVoice){
         OfflineTtsConfig config = new OfflineTtsConfig();
         config.getModel().setNumThreads(3);
         if (cloneVoice) {
@@ -70,6 +76,7 @@ final class Engine {
         GeneratedAudio audio;
         if (reference != null) {
             GenerationConfig options = new GenerationConfig();
+            options.setNumSteps(4);
             options.setReferenceAudio(reference.samples);
             options.setReferenceSampleRate(reference.rate);
             audio = tts.generateWithConfig(script, options);
@@ -79,7 +86,11 @@ final class Engine {
         }
         if (audio == null) throw new IOException("Could not render speech");
         int rate = audio.getSampleRate();
-        Audio.wave(output, rate, Audio.process(audio.getSamples(), rate, speed, pitch));
+        float[] raw=audio.getSamples();
+        if(reference!=null) SpeechCheck.level(raw);
+        short[] pcm=Audio.process(raw,rate,speed,pitch);
+        if(reference!=null)SpeechCheck.verify(context,pcm,rate,script);
+        Audio.wave(output,rate,pcm);
         } finally { if (reference != null) close(); }
     }
 }

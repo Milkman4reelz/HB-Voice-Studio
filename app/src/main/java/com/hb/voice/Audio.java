@@ -8,6 +8,16 @@ import net.qiujuer.lame.Lame;
 final class Audio {
     static short[] process(float[] samples, int rate, float speed, float semitones) throws IOException {
         if (samples.length == 0 || rate < 8000) throw new IOException("No speech returned. Try a shorter line.");
+        if(speed==1f && semitones==0f){
+            short[] direct=new short[samples.length];
+            boolean audible=false;
+            for(int i=0;i<direct.length;i++){
+                direct[i]=(short)Math.round(32767f*Math.max(-1f,Math.min(1f,samples[i])));
+                audible|=Math.abs((int)direct[i])>30;
+            }
+            if(!audible)throw new IOException("Silent audio");
+            return direct;
+        }
         Sonic sonic = new Sonic(rate, 1);
         sonic.setSpeed(speed);
         sonic.setPitch((float)Math.pow(2, semitones / 12.0));

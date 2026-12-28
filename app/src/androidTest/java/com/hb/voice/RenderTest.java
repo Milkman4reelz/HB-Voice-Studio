@@ -14,6 +14,14 @@ public class RenderTest extends Instrumentation {
         Bundle b=new Bundle();
         Engine engine=new Engine();
         try {
+            float[] noise=new float[48000];
+            java.util.Random rng=new java.util.Random(28);
+            for(int k=0;k<2;k++){
+                for(int i=0;i<noise.length;i++)noise[i]=k==0?rng.nextFloat()-.5f:(float)Math.sin(i*2*Math.PI*120/24000);
+                try{SpeechCheck.checkSignal(noise,24000);throw new IOException("Noise passed");}
+                catch(SpeechCheck.Unclear expected){}
+            }
+            Log.i("HBTest","Rejected white noise and 120 Hz buzz");
             File wave=new File(c.getCacheDir(),"test.wav");
             File mp3=new File(c.getCacheDir(),"test.mp3");
             File clone=new File(c.getCacheDir(),"clone.wav");
