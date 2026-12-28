@@ -1,0 +1,8 @@
+*.tar.bz2
+.gradle/
+**/build/
+local.properties
+app/libs/
+app/src/main/assets/kokoro/
+app/src/main/assets/pocket/
+app/src/main/java/sonic/
