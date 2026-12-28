@@ -66,6 +66,7 @@ final class Engine {
     void render(Context context, String script, int speaker, Reference reference,
                 float speed, float pitch, File output) throws IOException {
         load(context, reference != null);
+        try {
         GeneratedAudio audio;
         if (reference != null) {
             GenerationConfig options = new GenerationConfig();
@@ -73,11 +74,13 @@ final class Engine {
             options.setReferenceSampleRate(reference.rate);
             audio = tts.generateWithConfig(script, options);
         } else {
-            audio = tts.generate(script, speaker, 1f);
+            audio = tts.generate(script, speaker, speed);
+            speed=1f;
         }
         if (audio == null) throw new IOException("Could not render speech");
         int rate = audio.getSampleRate();
         Audio.wave(output, rate, Audio.process(audio.getSamples(), rate, speed, pitch));
-        if (reference != null) close();
+        } finally { if (reference != null) close(); }
     }
 }
+

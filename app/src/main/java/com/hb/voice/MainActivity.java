@@ -21,7 +21,7 @@ public class MainActivity extends Activity {
     final Engine engine=new Engine();
     final String[] names={"Blend · US","Bella · US","Nicole · US","Sarah · US","Sky · US","Adam · US","Michael · US","Emma · UK","Isabella · UK","George · UK","Lewis · UK","Clone from recording"};
     final String[] moods={"Natural","Cheerful","Calm","Excited","Somber","Serious"};
-    final float[] tempo={1,1.06f,.88f,1.17f,.84f,.95f}, tone={0,1.4f,-.6f,2,-1.5f,-1};
+    final float[] tempo={1,1.04f,.93f,1.10f,.90f,.96f}, tone={0,0.6f,-.3f,.9f,-.6f,-.4f};
     EditText input;
     Spinner voices,mood;
     SeekBar speed,pitch;
@@ -99,21 +99,29 @@ public class MainActivity extends Activity {
         label(panel,"VOICE    /    KOKORO + POCKET TTS",12,MINT);
         voices=spinner(panel,names);
         cloning=new LinearLayout(this);cloning.setOrientation(1);add(panel,cloning,0);
-        label(cloning,"Use 3–10 seconds of clear speech. Only the first 10 seconds are used, on this device.",14,MUTED);
+        label(cloning,"Use one clear voice without music. We trim silence from the first 15 seconds and keep up to 10 seconds.",14,MUTED);
         consent=new CheckBox(this);consent.setText("I own this voice or have permission to clone it.");add(cloning,consent,4);
-        consent.setOnCheckedChangeListener((v,on)->{if(!on)clearRef();});
+        consent.setOnCheckedChangeListener((v,on)->{if(!on){stop();clearRef();}else consent.setError(null);});
         pick=button(cloning,"Choose recording",false,()->{
             if (!consent.isChecked()){consent.setError("Confirm permission first");return;}
             consent.setError(null);
             startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("audio/*"),3);
         });
+        note=label(cloning,"No sample selected",15,MINT);
+        button(cloning,"Record 10 seconds",false,this::record);
+        label(cloning,"Try reading this aloud. “The sun came out just as we reached the ballpark. Can you hear that crowd? This is going to be a great game.”",14,MUTED);
+        button(cloning,"Preview sample",false,this::preview);
+        button(cloning,"Save voice",false,this::saveSpeaker);
+        button(cloning,"My voices",false,this::library);
         cloning.setVisibility(View.GONE);
+        button(panel,"Clone my voice",false,()->{if(!busy)voices.setSelection(names.length-1);});
+        button(panel,"Quick voice test",false,()->{if(!busy)renderLine("Welcome to Hometown Has-Been Cards! Who is ready for dollar starts?");});
         voices.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener(){
             public void onNothingSelected(AdapterView<?> a){}
             public void onItemSelected(AdapterView<?> a,View v,int pos,long id){
                 boolean clone=pos==names.length-1;
                 cloning.setVisibility(clone?View.VISIBLE:View.GONE);
-                if(!clone){consent.setChecked(false);clearRef();}
+                
             }
         });
         label(panel,"DELIVERY    /    SPEED & PITCH PRESET",12,MINT);
@@ -134,11 +142,99 @@ public class MainActivity extends Activity {
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(8),dp(3),0);b.setLayoutParams(lp);
         }
         button(root,"Android device voices",false,()->startActivity(new Intent(this,DeviceActivity.class)));
-        label(root,"HB Voice Studio  1.0 beta   •   Drafts stay on this device",12,MUTED);
+        label(root,"HB Voice Studio  1.1 beta   •   Drafts stay on this device",12,MUTED);
         lock(false);
     }
 
-    void clearRef(){ref=null;pick.setText("Choose recording");}
+    TextView note;
+    File demo;
+    volatile boolean recording;
+    void say(String s){note.setText(s);status.setText(s);}
+    void accept(Reference r,String title){
+        ref=r;
+        pick.setText("Replace recording");
+        say(String.format(Locale.US,"%s · %.1f s · Preview, then tap Generate speech",title,r.samples.length/(double)r.rate));
+    }
+    boolean allowed(){
+        if(consent.isChecked())return true;
+        consent.setError("Confirm permission first");say("Check the permission box first.");return false;
+    }
+    void record(){
+        if(busy||!allowed())return;
+        if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=0){
+            requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},21);return;
+        }
+        recording=true;
+        say("Starting microphone…");
+        work("Starting microphone…",()->{
+            try{
+                Reference r=Booth.record(n->{
+                    if(!recording)throw new IllegalStateException("Recording canceled");
+                    runOnUiThread(()->say("Speak now · "+n+" seconds left"));
+                });
+                return ()->accept(r,"Microphone");
+            }finally{recording=false;}
+        });
+    }
+    public void onRequestPermissionsResult(int code,String[] p,int[] results){
+        super.onRequestPermissionsResult(code,p,results);
+        if(code==21){
+            if(results.length>0&&results[0]==0&&consent.isChecked())record();
+            else say("Mic permission denied. Import a recording or allow Microphone in Settings.");
+        }
+    }
+    File bank(){File dir=new File(getNoBackupFilesDir(),"speakers");dir.mkdirs();return dir;}
+    void saveSpeaker(){
+        if(busy||!allowed())return;
+        if(ref==null){say("Record or import a sample first.");return;}
+        EditText name=new EditText(this);name.setHint("Voice name");name.setSingleLine();
+        new AlertDialog.Builder(this).setTitle("Save sample on this phone").setView(name)
+          .setPositiveButton("Save",(d,i)->{
+            String s=name.getText().toString().trim();
+            if(!s.matches("[a-zA-Z0-9 _-]{1,32}")){say("Use 1–32 letters, numbers, spaces, _ or -");return;}
+            File f=new File(bank(),s+".wav");
+            if(f.exists()){say("Name already used. Pick another.");return;}
+            Reference r=ref;
+            work("Saving sample…",()->{
+                try{Booth.write(f,r);}catch(IOException e){f.delete();throw e;}
+                return ()->say("Saved "+s+" on this phone");
+            });
+          }).setNegativeButton("Cancel",null).show();
+    }
+    void library(){
+        if(busy)return;
+        String[] files=bank().list((dir,n)->n.endsWith(".wav"));
+        if(files==null||files.length==0){say("No saved samples yet. Record or import one and tap Save voice.");return;}
+        Arrays.sort(files);
+        new AlertDialog.Builder(this).setTitle("My voices").setItems(files,(d,i)->{
+            File f=new File(bank(),files[i]);
+            new AlertDialog.Builder(this).setTitle(files[i]).setPositiveButton("Use voice",(a,b)->{
+                if(allowed())importVoice(Uri.fromFile(f),files[i]);
+            }).setNegativeButton("Cancel",null).setNeutralButton("Delete",(a,b)->{
+                new AlertDialog.Builder(this).setMessage("Delete "+files[i]+" from this phone?")
+                .setPositiveButton("Delete",(x,y)->{stop();clearRef();say(f.delete()?"Deleted":"Delete failed");})
+                .setNegativeButton("Cancel",null).show();
+            }).show();
+        }).show();
+    }
+    void importVoice(Uri uri,String title){
+        say("Reading sample…");
+        work("Reading sample…",()->{
+            Reference sample=Reference.read(this,uri);
+            return ()->accept(sample,title);
+        });
+    }
+    void preview(){
+        if(busy||!allowed())return;
+        if(ref==null){say("Record or import a sample first.");return;}
+        stop();
+        try{
+            demo=File.createTempFile("preview",".wav",getCacheDir());
+            Booth.write(demo,ref);listenFile(demo);
+        }catch(IOException e){stop();say("Preview failed · "+e.getMessage());}
+    }
+
+    void clearRef(){note.setText("No sample selected");ref=null;pick.setText("Choose recording");}
     void lock(boolean on){
         busy=on;
         progress.setVisibility(on?View.VISIBLE:View.GONE);
@@ -150,22 +246,24 @@ public class MainActivity extends Activity {
     interface Job { Runnable run() throws Exception; }
     void work(String message,Job job){
         if (busy) return;
-        stop();lock(true);status.setText(message);
+        stop();lock(true);status.setText(message);if(cloning.getVisibility()==View.VISIBLE)note.setText(message);
         worker.execute(()->{
             try{
                 Runnable success=job.run();
-                runOnUiThread(()->{if(!isDestroyed()){success.run();lock(false);}});
+                runOnUiThread(()->{if(!isDestroyed()){success.run();lock(false);if(cloning.getVisibility()==View.VISIBLE)note.setText(status.getText());}});
             }catch(Exception | LinkageError | OutOfMemoryError e){
-                runOnUiThread(()->{if(!isDestroyed()){lock(false);status.setText("Could not finish · "+e.getMessage());}});
+                runOnUiThread(()->{if(!isDestroyed()){lock(false);say("Could not finish · "+e.getClass().getSimpleName()+" · "+e.getMessage());}});
             }
         });
     }
     void render(){
-        String line=input.getText().toString().trim();
+        renderLine(input.getText().toString().trim());
+    }
+    void renderLine(String line){
         if (line.isEmpty()||line.length()>600){input.setError("Enter 1–600 characters");input.requestFocus();return;}
         int sid=voices.getSelectedItemPosition(),m=mood.getSelectedItemPosition();
         boolean clone=sid==names.length-1;
-        if(clone&&(!consent.isChecked()||ref==null)){status.setText("Confirm permission and choose a recording");return;}
+        if(clone&&(!consent.isChecked()||ref==null)){say("Confirm permission and choose a recording");return;}
         float rate=(.5f+speed.getProgress()/100f)*tempo[m],st=(pitch.getProgress()-10)*.5f+tone[m];
         Reference sample=clone?ref:null;
         work("Rendering on this device… First use takes longer.",()->{
@@ -180,16 +278,18 @@ public class MainActivity extends Activity {
             };
         });
     }
-    void listen(){
+    void listen(){listenFile(take);}
+    void listenFile(File source){
         if(player!=null){stop();return;}
         try{
-            player=new MediaPlayer();player.setDataSource(take.getPath());
+            player=new MediaPlayer();player.setDataSource(source.getPath());
             player.setOnCompletionListener(p->stop());
             player.setOnErrorListener((p,a,b)->{stop();status.setText("Playback failed");return true;});
             player.prepare();player.start();play.setText("Stop playback");
         }catch(Exception e){stop();status.setText("Could not play this take");}
     }
     void stop(){
+        if(demo!=null){demo.delete();demo=null;}
         if(player!=null){player.release();player=null;play.setText("Play take");}
     }
     void save(int request){
@@ -204,11 +304,7 @@ public class MainActivity extends Activity {
         if(c!=RESULT_OK||d==null||d.getData()==null)return;
         Uri uri=d.getData();
         if(r==3 && consent.isChecked()){
-            clearRef();
-            work("Reading recording…",()->{
-                Reference sample=Reference.read(this,uri);
-                return ()->{ref=sample;pick.setText("Replace recording · "+sample.samples.length/sample.rate+" s");status.setText("Reference ready");};
-            });
+            importVoice(uri,"Imported sample");
         }else if(r==7||r==8){
             File current=take;
             if(current==null){status.setText("Generate your take again");return;}
@@ -226,7 +322,7 @@ public class MainActivity extends Activity {
         }
     }
     protected void onPause(){
-        stop();getPreferences(0).edit().putString("draft",input.getText().toString()).apply();super.onPause();
+        recording=false;stop();getPreferences(0).edit().putString("draft",input.getText().toString()).apply();super.onPause();
     }
     protected void onDestroy(){
         stop();ref=null;File last=take;
@@ -234,3 +330,4 @@ public class MainActivity extends Activity {
         worker.shutdown();super.onDestroy();
     }
 }
+

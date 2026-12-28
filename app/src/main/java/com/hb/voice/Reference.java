@@ -71,7 +71,7 @@ final class Reference {
                 rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE);
                 int channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
                 if (channels<1 || channels>8 || rate<8000 || rate>192000) throw new IOException("Unsupported audio format");
-                if (pcm == null) pcm = new float[rate*10];
+                if (pcm == null) pcm = new float[rate*15];
                 int enc = format.containsKey(MediaFormat.KEY_PCM_ENCODING) ? format.getInteger(MediaFormat.KEY_PCM_ENCODING) : 2;
                 if (enc!=2 && enc!=4) throw new IOException("Use a 16-bit WAV or M4A");
                 data.order(ByteOrder.LITTLE_ENDIAN);
@@ -83,14 +83,12 @@ final class Reference {
                 if (!raw) codec.releaseOutputBuffer(index,false);
                 if (count==pcm.length || (info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM)!=0) break;
             }
-            if (count==0 || count<rate*3) throw new IOException("Choose at least 3 seconds of clear speech");
-            double power=0;
-            for (int i=0;i<count;i++) power+=pcm[i]*pcm[i];
-            if (!Double.isFinite(power) || power/count<1e-6) throw new IOException("Reference is too quiet");
-            return new Reference(Arrays.copyOf(pcm,count),rate);
+            if(count==0)throw new IOException("No audio decoded. Try a WAV file or record here.");
+            return new Reference(Sample.clean(pcm,count,rate),rate);
         } finally {
             if (codec!=null) codec.release();
             source.release();
         }
     }
 }
+
